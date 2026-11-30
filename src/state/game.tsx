@@ -155,6 +155,8 @@ type GameState = {
   detachSide: (sideId: string) => Promise<void>;
   createSide: (name: string) => Promise<Side>;
   saveSide: (s: GameSide) => Promise<void>;
+  /** Gives a side without one its open squad (fighters join it with one code). */
+  addOpenSquad: (sideId: string) => Promise<void>;
   startMatch: (minutes: number) => Promise<void>;
   stopMatch: () => Promise<void>;
   pauseMatch: () => Promise<void>;
@@ -240,7 +242,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [showAll, setShowAllState] = useState(false);
   useEffect(() => {
     loadJson<string | null>(KEYS.techGame, null).then(setTechGameId);
-    loadJson<boolean>(KEYS.techShowAll, false).then(setShowAllState);
+    // Every fighter by default: a tech referees by everyone's position, not just commanders'.
+    loadJson<boolean>(KEYS.techShowAll, true).then(setShowAllState);
   }, []);
 
   // Which game, and as whom: a tech, or a player through their squad's (or own) side.
@@ -944,6 +947,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
       },
       saveSide: async (s) => {
         await games.setGameSide(requireGame().id, s);
+      },
+      addOpenSquad: async (sideId) => {
+        const sd = sideDocs.find((d) => d.id === sideId);
+        const gs = gameSides.find((d) => d.id === sideId);
+        if (!sd || !gs) throw new Error('Сторона ещё загружается');
+        await games.addOpenSquad(requireGame().id, sd, gs, requireUid());
       },
       startMatch: async (minutes) => {
         const g = requireGame();

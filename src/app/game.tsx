@@ -116,8 +116,10 @@ function NoGame({ busy, run }: { busy: boolean; run: Run }) {
       <Card style={{ gap: 8 }}>
         <Eyebrow>Как устроено</Eyebrow>
         <Text style={styles.text}>
-          Игротехи → командиры сторон → командиры отрядов → бойцы. Командир стороны подключает сторону к игре по коду
-          игротеха «для сторон», командиры отрядов — свои отряды к стороне, как обычно.
+          Игротех создаёт стороны. У каждой стороны три QR: «Бойцам» — боец без своего отряда сканирует его («Отряд» →
+          «Сканировать QR отряда» или вводит код) и сразу играет за эту сторону; «Отрядам» — командир своего отряда подключает
+          весь отряд; «Командиру стороны» — если у стороны будет свой командир со штабом. Бойцу ничего настраивать не нужно:
+          очки и флаги считает телефон игротеха.
         </Text>
       </Card>
     </>
@@ -253,7 +255,15 @@ function InviteBlock({ title, text, invite }: { title: string; text: string; inv
           title="Отправить"
           icon="share-variant"
           style={{ flex: 1 }}
-          onPress={() => Share.share({ message: `${title} в GrimMap\n${link}` })}
+          onPress={() =>
+            Share.share({
+              // Messengers don't open grimmap:// links: the code goes first, typed or scanned in the app.
+              message:
+                invite.kind === 'claim'
+                  ? `${title} в GrimMap\nОткройте ссылку на телефоне с GrimMap или отсканируйте QR у игротеха:\n${link}`
+                  : `${title} в GrimMap\nКод: ${invite.code}\n${invite.kind === 'team' ? 'GrimMap → «Отряд» → «Вступить» → код.' : ''}\n${link}`,
+            })
+          }
         />
       </View>
     </View>
@@ -297,7 +307,7 @@ function TechView({ busy, run }: { busy: boolean; run: Run }) {
   const [minutesText, setMinutesText] = useState('20');
   const [sideName, setSideName] = useState('');
   const [invite, setInvite] = useState<'tech' | 'side' | null>(null);
-  const [claimFor, setClaimFor] = useState<Side | null>(null);
+  const [inviteFor, setInviteFor] = useState<string | null>(null);
   const count = (k: GamePlace) => g.markers.filter((m) => (k === 'hotzone' ? Boolean(m.zone) : m.kind === k)).length;
   const territories = count('sector');
   const placed = MODES.some((m) => count(m.k) > 0);
@@ -349,32 +359,32 @@ function TechView({ busy, run }: { busy: boolean; run: Run }) {
 
       <Card style={{ gap: 12 }}>
         <Eyebrow>Шаг 1 · Стороны · {g.sides.length}</Eyebrow>
-        <Text style={styles.sub}>Создайте стороны и отправьте командирам код — они подключат свои отряды.</Text>
+        <Text style={styles.sub}>
+          Создайте стороны. У каждой есть QR: бойцам (сразу в сводный отряд стороны), отрядам (командир подключает свой
+          отряд целиком) и командиру стороны.
+        </Text>
         {g.sides.map((s) => {
           const doc = g.sideDocs.find((d) => d.id === s.id);
           return (
-            <SideRow
-              key={s.id}
-              s={s}
-              pending={Boolean(doc?.claim)}
-              mine={doc?.ownerId === session.uid}
-              onColor={(color) => run(() => g.saveSide({ ...s, color }))}
-              onInvite={() => doc && setClaimFor(doc)}
-              onDrop={() =>
-                confirmDestructive(`Убрать «${s.name}» из игры?`, 'Её бойцы перестанут получать очки.', 'Убрать', () =>
-                  run(() => g.detachSide(s.id))
-                )
-              }
-            />
+            <View key={s.id} style={{ gap: 10 }}>
+              <SideRow
+                s={s}
+                pending={Boolean(doc?.claim)}
+                open={inviteFor === s.id}
+                onColor={(color) => run(() => g.saveSide({ ...s, color }))}
+                onInvite={() => setInviteFor(inviteFor === s.id ? null : s.id)}
+                onDrop={() =>
+                  confirmDestructive(`Убрать «${s.name}» из игры?`, 'Её бойцы перестанут получать очки.', 'Убрать', () =>
+                    run(() => g.detachSide(s.id))
+                  )
+                }
+              />
+              {inviteFor === s.id && doc && (
+                <SideInvites s={s} doc={doc} mine={doc.ownerId === session.uid} busy={busy} run={run} />
+              )}
+            </View>
           );
         })}
-        {claimFor?.claim && (
-          <InviteBlock
-            title={`Командир стороны «${claimFor.name}»`}
-            text="Командир сканирует код — сторона становится его, дальше он подключает к ней отряды."
-            invite={{ kind: 'claim', code: claimFor.claim, sideId: claimFor.id }}
-          />
-        )}
         <TextInput
           value={sideName}
           onChangeText={setSideName}
@@ -393,7 +403,7 @@ function TechView({ busy, run }: { busy: boolean; run: Run }) {
               if (!sideName.trim()) throw new Error('Введите название стороны');
               const s = await g.createSide(sideName.trim());
               setSideName('');
-              setClaimFor(s);
+              setInviteFor(s.id);
             })
           }
         />
@@ -719,17 +729,64 @@ const MODES: { k: GamePlace; title: string; desc: string; icon: IconName; color:
 /** Modes that go together (SQUAD's HQs and mines). */
 const family = (k: GamePlace) => (k === 'hq' || k === 'mine' ? 'squad' : k);
 
+/**
+ * How people get into a side: fighters join its open squad, squad leaders attach their
+ * squads with the side's code, and (while nobody has taken it) a commander takes it over.
+ */
+function SideInvites({ s, doc, mine, busy, run }: { s: GameSide; doc: Side; mine: boolean; busy: boolean; run: Run }) {
+  const g = useGame();
+  type Who = 'fighters' | 'squads' | 'commander';
+  const [who, setWho] = useState<Who>('fighters');
+  const options: { k: Who; t: string }[] = [
+    { k: 'fighters', t: 'Бойцам' },
+    { k: 'squads', t: 'Отрядам' },
+    ...(doc.claim && mine ? [{ k: 'commander' as const, t: 'Командиру стороны' }] : []),
+  ];
+  return (
+    <View style={styles.inviteBox}>
+      <Chips values={options.map((o) => o.k)} value={who} label={(k) => options.find((o) => o.k === k)!.t} onPick={setWho} />
+      {who === 'fighters' &&
+        (s.squadCode ? (
+          <InviteBlock
+            title={`Бойцы «${s.name}»`}
+            text="Боец сканирует QR в GrimMap («Отряд» → «Сканировать QR отряда») или вводит код — и сразу в игре за эту сторону."
+            invite={{ kind: 'team', code: s.squadCode }}
+          />
+        ) : (
+          <>
+            <Text style={styles.sub}>У этой стороны ещё нет сводного отряда для бойцов без своего отряда.</Text>
+            <Button title="Создать сводный отряд" icon="account-multiple-plus" busy={busy} onPress={() => run(() => g.addOpenSquad(s.id))} />
+          </>
+        ))}
+      {who === 'squads' && (
+        <InviteBlock
+          title={`Отряд в «${s.name}»`}
+          text="Командир своего отряда сканирует QR или вводит код стороны («Отряд» → «Командование стороной» → код) — весь отряд в игре."
+          invite={{ kind: 'side', code: doc.code }}
+        />
+      )}
+      {who === 'commander' && doc.claim && (
+        <InviteBlock
+          title={`Командир стороны «${s.name}»`}
+          text="Командир сканирует код — сторона становится его: штаб, заместители, приказы отрядам."
+          invite={{ kind: 'claim', code: doc.claim, sideId: doc.id }}
+        />
+      )}
+    </View>
+  );
+}
+
 function SideRow({
   s,
   pending,
-  mine,
+  open,
   onColor,
   onInvite,
   onDrop,
 }: {
   s: GameSide;
   pending: boolean;
-  mine: boolean;
+  open: boolean;
   onColor: (c: string) => void;
   onInvite: () => void;
   onDrop: () => void;
@@ -741,16 +798,14 @@ function SideRow({
         <Text style={[styles.bold, { flex: 1 }]} numberOfLines={1}>
           {s.name}
         </Text>
-        {pending && mine && (
-          <Pressable hitSlop={8} onPress={onInvite} accessibilityLabel="Пригласить командира">
-            <Icon name="qrcode" size={20} color={C.warn} />
-          </Pressable>
-        )}
+        <Pressable hitSlop={8} onPress={onInvite} accessibilityLabel="Пригласить в сторону">
+          <Icon name={open ? 'chevron-up' : 'qrcode'} size={20} color={C.accent} />
+        </Pressable>
         <Pressable hitSlop={8} onPress={onDrop} accessibilityLabel="Убрать из игры">
           <Icon name="close" size={20} color={C.dim} />
         </Pressable>
       </View>
-      {pending && <Text style={styles.sub}>Командир ещё не принял сторону: покажите ему QR</Text>}
+      {pending && <Text style={styles.sub}>Командира стороны пока нет — сторона работает и без него</Text>}
       <View style={styles.chips}>
         {SIDE_COLORS.map((c) => (
           <Pressable
@@ -765,6 +820,7 @@ function SideRow({
 }
 
 const styles = StyleSheet.create({
+  inviteBox: { gap: 10, padding: 12, borderRadius: R.md, borderWidth: 1, borderColor: C.line, backgroundColor: C.elevated },
   mode: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 6 },
   modeIcon: { width: 40, height: 40, borderRadius: 20, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   minutes: { width: 90, textAlign: 'center', fontSize: 18 },

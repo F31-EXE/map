@@ -103,14 +103,46 @@ export async function detachSide(sideId: string): Promise<void> {
 export async function createSideInGame(game: Game, uid: string, name: string, color: string): Promise<Side> {
   const db = firestore();
   const code = await freeCode('sideCodes');
+  const teamCode = await freeCode('teamCodes');
   const claim = randomCode() + randomCode();
   const ref = doc(collection(db, 'sides'));
+  const teamRef = doc(collection(db, 'teams'));
   const b = writeBatch(db);
   b.set(ref, { name: name.slice(0, 40), code, ownerId: uid, gameId: game.id, gameCode: game.sideCode, claim, createdAt: serverTimestamp() });
   b.set(doc(db, 'sideCodes', code), { sideId: ref.id });
-  b.set(doc(db, 'games', game.id, 'sides', ref.id), { name: name.slice(0, 40), color });
+  // The side's open squad: fighters who came without a squad join it with one code and
+  // are in the game right away (squad → side → game).
+  b.set(teamRef, openSquad(name, teamCode, uid, color, ref.id, code));
+  b.set(doc(db, 'teamCodes', teamCode), { teamId: teamRef.id });
+  b.set(doc(db, 'games', game.id, 'sides', ref.id), { name: name.slice(0, 40), color, squad: teamRef.id, squadCode: teamCode });
   await b.commit();
   return { id: ref.id, name, code, ownerId: uid, gameId: game.id, claim };
+}
+
+function openSquad(sideName: string, code: string, uid: string, color: string, sideId: string, sideCode: string) {
+  return {
+    name: `${sideName.slice(0, 28)} · сводный`,
+    code,
+    ownerId: uid,
+    color,
+    sideId,
+    sideCode,
+    open: true,
+    createdAt: serverTimestamp(),
+  };
+}
+
+/** An open squad for a side that has none yet (sides made before open squads existed). */
+export async function addOpenSquad(gameId: string, side: Side, s: GameSide, uid: string): Promise<void> {
+  if (!side.code) throw new Error('У стороны нет кода');
+  const db = firestore();
+  const teamCode = await freeCode('teamCodes');
+  const teamRef = doc(collection(db, 'teams'));
+  const b = writeBatch(db);
+  b.set(teamRef, openSquad(s.name, teamCode, uid, s.color, side.id, side.code));
+  b.set(doc(db, 'teamCodes', teamCode), { teamId: teamRef.id });
+  b.set(doc(db, 'games', gameId, 'sides', side.id), { name: s.name.slice(0, 40), color: s.color, squad: teamRef.id, squadCode: teamCode }, { merge: true });
+  await b.commit();
 }
 
 export async function claimSide(sideId: string, uid: string, claim: string): Promise<void> {
@@ -193,6 +225,8 @@ export function subscribeGameSides(gameId: string, on: (s: GameSide[]) => void, 
           color: d.data().color ?? SIDE_COLORS[0],
           tickets: typeof d.data().tickets === 'number' ? d.data().tickets : 0,
           res: typeof d.data().res === 'number' ? d.data().res : null,
+          squad: typeof d.data().squad === 'string' ? d.data().squad : null,
+          squadCode: typeof d.data().squadCode === 'string' ? d.data().squadCode : null,
         }))
       ),
     onError

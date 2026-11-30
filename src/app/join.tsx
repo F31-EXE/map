@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
-import { normalizeCode, type Invite } from '../lib/invite';
+import { parseInvite, type Invite } from '../lib/invite';
 import { useSession } from '../state/session';
 import { useGame } from '../state/game';
 import { Button, Card, Eyebrow, Icon } from '../ui/components';
@@ -13,27 +13,25 @@ import { C, F } from '../ui/theme';
  * reads a GrimMap QR. Asks before acting so a stray link can't move anyone silently.
  */
 export default function JoinScreen() {
-  const params = useLocalSearchParams<{ team?: string; side?: string; hq?: string; dir?: string; sid?: string; d?: string }>();
+  const params = useLocalSearchParams<Record<string, string>>();
   const session = useSession();
   const { acceptInvite } = useGame();
   const [busy, setBusy] = useState(false);
 
-  const invite: Invite | null = params.team
-    ? { kind: 'team', code: normalizeCode(params.team) }
-    : params.side
-      ? { kind: 'side', code: normalizeCode(params.side) }
-      : params.hq && params.sid
-        ? { kind: 'hq', code: normalizeCode(params.hq), sideId: params.sid }
-        : params.dir && params.sid && params.d
-          ? { kind: 'dir', code: normalizeCode(params.dir), sideId: params.sid, dirId: params.d }
-          : null;
+  // Every invite kind the scanner knows (game tech, side to game, claim…), not only squads:
+  // the same link opened from a messenger used to say «не распознана».
+  const query = Object.entries(params)
+    .filter(([, v]) => typeof v === 'string')
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+    .join('&');
+  const invite: Invite | null = parseInvite(`grimmap://join?${query}`);
 
   const accept = async () => {
     if (!invite) return;
     setBusy(true);
     try {
       const message = await acceptInvite(invite);
-      router.replace(invite.kind === 'hq' ? '/side' : '/team');
+      router.replace(invite.kind === 'hq' || invite.kind === 'claim' ? '/side' : invite.kind === 'game' ? '/game' : '/team');
       Alert.alert('Готово', message);
     } catch (e) {
       Alert.alert('Не получилось', (e as Error).message);
@@ -52,27 +50,21 @@ export default function JoinScreen() {
     );
   }
 
+  const COPY: Record<Invite['kind'], [string, string, string]> = {
+    team: [
+      'Приглашение в отряд',
+      session.teamId ? 'Вы уже в отряде. При вступлении вы перейдёте в новый.' : 'Вы появитесь на карте у бойцов этого отряда.',
+      'Вступить',
+    ],
+    side: ['Присоединить отряд к стороне', 'Командир стороны увидит ваш отряд на своей карте и сможет отдавать приказы его командирам.', 'Присоединить отряд'],
+    hq: ['Приглашение в штаб стороны', 'Вы войдёте в штаб стороны. Роль — заместитель или командир направления — даст командир стороны.', 'Войти в штаб'],
+    dir: ['Отряд в направление', 'Ваш отряд войдёт в сторону и в направление: командир направления будет видеть его и отдавать приказы.', 'Присоединить отряд'],
+    game: ['Игротех большой игры', 'Вы станете игротехом: стороны, режимы, матч и все бойцы на карте.', 'Стать игротехом'],
+    gameside: ['Сторона в большую игру', 'Ваша сторона войдёт в игру, её бойцы начнут получать очки.', 'Подключить сторону'],
+    claim: ['Командир стороны', 'Сторона, созданная игротехом, станет вашей: штаб, заместители, приказы отрядам.', 'Принять сторону'],
+  };
+  const [title, text, action] = COPY[invite.kind];
   const isTeam = invite.kind === 'team';
-  const title =
-    invite.kind === 'team'
-      ? 'Приглашение в отряд'
-      : invite.kind === 'hq'
-        ? 'Приглашение в штаб стороны'
-        : invite.kind === 'dir'
-          ? 'Отряд в направление'
-          : 'Присоединить отряд к стороне';
-  const text =
-    invite.kind === 'team'
-      ? session.teamId
-        ? 'Вы уже в отряде. При вступлении вы перейдёте в новый.'
-        : 'Вы появитесь на карте у бойцов этого отряда.'
-      : invite.kind === 'hq'
-        ? 'Вы войдёте в штаб стороны. Роль — заместитель или командир направления — даст командир стороны.'
-        : invite.kind === 'dir'
-          ? 'Ваш отряд войдёт в сторону и в направление: командир направления будет видеть его и отдавать приказы.'
-          : 'Командир стороны увидит ваш отряд на своей карте и сможет отдавать приказы его командирам.';
-  const action =
-    invite.kind === 'team' ? 'Вступить' : invite.kind === 'hq' ? 'Войти в штаб' : 'Присоединить отряд';
   return (
     <View style={styles.root}>
       <Card style={{ gap: 16, alignItems: 'center' }}>

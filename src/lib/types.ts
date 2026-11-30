@@ -113,6 +113,9 @@ export type GameSide = {
   tickets?: number;
   /** SQUAD mode: resources in the side's HQ (null before the first match). */
   res?: number | null;
+  /** The side's open squad («сводный отряд»): fighters without a squad join it with its code. */
+  squad?: string | null;
+  squadCode?: string | null;
 };
 
 export type GamePlayer = {
