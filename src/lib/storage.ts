@@ -3,6 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export const KEYS = {
   callsign: 'tacmap.callsign',
   teamId: 'tacmap.teamId',
+  /** Squads this phone has been in (src/lib/pastTeams.ts). */
+  pastTeams: 'tacmap.pastTeams',
   shareLocation: 'tacmap.shareLocation',
   baseLayer: 'tacmap.baseLayer',
   role: 'tacmap.role',

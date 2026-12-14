@@ -27,6 +27,7 @@ import {
 } from '../lib/trackBuffer';
 import type { TrackPoint } from '../lib/tracks';
 import { nextWave, type Wave } from '../lib/waves';
+import { rememberPastTeam } from './pastTeams';
 import { KEYS, loadJson, newId, saveJson } from '../lib/storage';
 import { cleanTag } from '../lib/tag';
 import type { GridMode, LatLng, Member, MemberStatus, SelfPosition, TacMarker, Team } from '../lib/types';
@@ -465,6 +466,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!teamId || !uid || !avatar) return;
     teams.setAvatar(teamId, uid, avatar).catch(() => {});
   }, [teamId, uid, avatar]);
+
+  // «Мои прошлые отряды»: every squad this phone has been in, to come back with one tap.
+  useEffect(() => {
+    if (team?.id && team.code) rememberPastTeam({ id: team.id, code: team.code, name: team.name });
+  }, [team?.id, team?.code, team?.name]);
 
   const createTeam = useCallback(
     async (name: string, typed?: string) => {

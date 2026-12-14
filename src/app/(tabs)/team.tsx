@@ -15,6 +15,8 @@ import * as recordings from '../../services/recordings';
 import { useSession } from '../../state/session';
 import { useSide } from '../../state/side';
 import { useTrackers } from '../../state/trackers';
+import { forgetPastTeam, usePastTeams } from '../../state/pastTeams';
+import { pastTeamsText } from '../../lib/pastTeams';
 import { confirmDestructive } from '../../ui/confirm';
 import { GameLinkCard } from '../../ui/GameLinkCard';
 import { QrCode } from '../../ui/QrCode';
@@ -178,6 +180,7 @@ export default function TeamScreen() {
             </>
           )}
         </Card>
+        <PastTeams busy={busy === 'past'} onJoin={(c) => run('past', () => s.joinTeam(c, typedCallsign))} />
 
         {/* A game tech doesn't need a squad to run a big game. */}
         <GameLinkCard />
@@ -645,6 +648,7 @@ function MemberSheet({
 }
 
 const styles = StyleSheet.create({
+  pastRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   content: { padding: 16, gap: 14, paddingBottom: 48, width: '100%', maxWidth: 640, alignSelf: 'center' },
   inlineTitle: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   cardTitle: { color: C.text, fontSize: 16, fontFamily: F.semibold },
@@ -789,5 +793,45 @@ function TrackersCard() {
         <Icon name="chevron-right" size={20} color={C.faint} />
       </Card>
     </Pressable>
+  );
+}
+
+/** «Мои прошлые отряды»: back into a squad this phone has been in, with one tap. */
+function PastTeams({ busy, onJoin }: { busy: boolean; onJoin: (code: string) => void }) {
+  const list = usePastTeams();
+  if (!list.length) return null;
+  return (
+    <Card style={{ gap: 8 }}>
+      <Eyebrow>Мои прошлые отряды</Eyebrow>
+      {list.map((t) => (
+        <View key={t.id} style={styles.pastRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.cardTitle} numberOfLines={1}>
+              {t.name}
+            </Text>
+            <Text style={styles.sub}>
+              {t.code} · {timeAgo(t.seen)}
+            </Text>
+          </View>
+          <Button title="Вернуться" kind="secondary" busy={busy} onPress={() => onJoin(t.code)} />
+          <Pressable
+            hitSlop={8}
+            accessibilityLabel={`Убрать «${t.name}» из списка`}
+            onPress={() => confirmDestructive(`Убрать «${t.name}» из списка?`, 'Сам отряд это не меняет.', 'Убрать', () => forgetPastTeam(t.id))}
+          >
+            <Icon name="close" size={18} color={C.faint} />
+          </Pressable>
+        </View>
+      ))}
+      <Button
+        title="Отправить себе коды"
+        icon="share-variant"
+        kind="ghost"
+        onPress={() => Share.share({ message: pastTeamsText(list) })}
+      />
+      <Text style={styles.sub}>
+        Список хранится на телефоне и пропадёт, если удалить приложение. Отправьте коды себе, например в «Избранное».
+      </Text>
+    </Card>
   );
 }
