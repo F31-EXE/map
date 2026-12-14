@@ -2,7 +2,7 @@
 # project airsoftcalendar and enables «Sign in with Apple» in Firebase Authentication.
 # Needs: the Blaze plan on the project; repository secret FIREBASE_SERVICE_ACCOUNT (its
 # service account needs the IAM roles «Editor» and «Service Account User» to deploy
-# functions); repository variable VK_CLIENT_ID (the VK ID app's id).
+# functions). VK_CLIENT_ID is the VK ID app «GrimMap» (a repository variable overrides it).
 name: Cloud Functions
 
 on:
@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-      VK_CLIENT_ID: ${{ vars.VK_CLIENT_ID }}
+      VK_CLIENT_ID: ${{ vars.VK_CLIENT_ID || '54966258' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

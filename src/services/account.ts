@@ -28,7 +28,8 @@ import { firebaseAuth } from '../lib/firebase';
 
 export type SignInResult = { uid: string; switched: boolean; name: string | null };
 
-export const VK_CLIENT_ID = process.env.EXPO_PUBLIC_VK_CLIENT_ID ?? '';
+/** VK ID app «GrimMap» (id.vk.com business cabinet); public, like the Firebase web config. */
+export const VK_CLIENT_ID = process.env.EXPO_PUBLIC_VK_CLIENT_ID || '54966258';
 /** Cloud Function URL (functions: vkAuth). */
 const VK_AUTH_URL =
   process.env.EXPO_PUBLIC_VK_AUTH_URL ??
