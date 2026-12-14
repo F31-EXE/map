@@ -282,7 +282,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let seenOrders: Set<string> | null = null;
     const onError = (e: Error) => setTeamError(teams.isPermissionDenied(e) ? NOT_A_MEMBER : e.message);
     const unsubs = [
-      teams.subscribeTeam(teamId, setTeam, onError),
+      teams.subscribeTeam(
+        teamId,
+        (t) => {
+          setTeam(t);
+          if (t) return;
+          // The squad was deleted (e.g. by hand in the database): forget it, or the team
+          // tab stays on a squad that isn't there and no new one can be made or joined.
+          teams
+            .teamExists(teamId)
+            .then((exists) => {
+              if (active && !exists) {
+                persistTeamId(null).catch(() => {});
+                Alert.alert('Отряда больше нет', 'Его удалили. Создайте новый или вступите в другой.');
+              }
+            })
+            .catch(() => {});
+        },
+        onError
+      ),
       teams.subscribeMembers(
         teamId,
         (list) => {

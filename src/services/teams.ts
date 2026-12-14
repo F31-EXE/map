@@ -231,6 +231,17 @@ export async function clearPosition(teamId: string, uid: string): Promise<void> 
   });
 }
 
+/** Whether the squad still exists, asked of the server (not the cache). */
+export async function teamExists(teamId: string): Promise<boolean> {
+  try {
+    return (await getDocFromServer(doc(firestore(), 'teams', teamId))).exists();
+  } catch (e) {
+    // Refused: we're no longer let in, which the members listener reports separately.
+    if (isPermissionDenied(e)) return true;
+    throw e;
+  }
+}
+
 export function subscribeTeam(
   teamId: string,
   onTeam: (t: Team | null) => void,
