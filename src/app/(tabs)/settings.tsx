@@ -20,6 +20,7 @@ import { AvatarCropper } from '../../ui/AvatarCropper';
 import { RadioCard } from '../../ui/RadioCard';
 import { RolePicker } from '../../ui/RolePicker';
 import { UpdatesCard } from '../../ui/UpdatesCard';
+import { AccountCard } from '../../ui/AccountCard';
 import { ConnectionCheck } from '../../ui/ConnectionCheck';
 import { C, F, R } from '../../ui/theme';
 
@@ -162,6 +163,8 @@ export default function SettingsScreen() {
           )}
         </View>
       </Card>
+
+      <AccountCard />
 
       <Card style={{ gap: 0, paddingVertical: 6 }}>
         <SettingRow

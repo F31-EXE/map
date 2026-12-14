@@ -221,7 +221,8 @@ service cloud.firestore {
     // Friends (src/services/friends.ts). A public card per person, found by friend code;
     // friendship is two-sided and squad invites only reach friends who accepted.
     function validCard(d) {
-      return d.keys().hasOnly(['callsign', 'tag', 'code', 'at'])
+      return d.keys().hasOnly(['callsign', 'tag', 'code', 'at', 'teamId'])
+        && (d.get('teamId', null) == null || (d.teamId is string && d.teamId.size() <= 40))
         && d.callsign is string && d.callsign.size() <= 24
         && (d.get('tag', null) == null || (d.tag is string && d.tag.size() <= 5))
         && d.code is string && d.code.size() == 8;

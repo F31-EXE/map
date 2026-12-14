@@ -48,3 +48,4 @@ src/map/mapHtml.generated.ts
 
 # firebase emulator logs
 *-debug.log
+functions/.env

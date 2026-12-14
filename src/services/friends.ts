@@ -56,6 +56,17 @@ export async function ensureProfile(uid: string, me: Profile, known: string | nu
   throw new Error('Не удалось выдать код друга, попробуйте ещё раз');
 }
 
+/** The squad my signed-in account is in, so signing in after a reinstall brings it back. */
+export async function setCardTeam(uid: string, teamId: string | null): Promise<void> {
+  await updateDoc(doc(firestore(), 'users', uid), { teamId });
+}
+
+export async function getCardTeam(uid: string): Promise<string | null> {
+  const snap = await getDoc(doc(firestore(), 'users', uid)).catch(() => null);
+  const t = snap?.exists() ? snap.data().teamId : null;
+  return typeof t === 'string' ? t : null;
+}
+
 /** Keeps my card's callsign/tag current (only when it already exists). */
 export async function updateProfile(uid: string, me: Profile): Promise<void> {
   await updateDoc(doc(firestore(), 'users', uid), { callsign: me.callsign, tag: me.tag || null, at: serverTimestamp() });

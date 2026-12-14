@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GrimMap · вход через ВК</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+         background: #0b120d; color: #cfe8d2; font: 16px/1.4 system-ui, sans-serif; text-align: center; padding: 16px; }
+  a { color: #8ee07f; }
+</style>
+</head>
+<body>
+<div>
+  <p>Возвращаемся в GrimMap…</p>
+  <p><a id="back" href="#">Открыть приложение</a></p>
+</div>
+<script>
+  // VK ID sends the user here (trusted redirect). The phone app waits for grimmap://vk;
+  // the web version opened this page in a popup and reads its address itself.
+  var q = location.search || '';
+  var app = 'grimmap://vk' + q;
+  document.getElementById('back').href = app;
+  if (!window.opener) location.replace(app);
+</script>
+</body>
+</html>

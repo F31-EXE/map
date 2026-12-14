@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { deleteUser, onAuthStateChanged, signInAnonymously } from 'firebase/auth';
+import { deleteUser, onAuthStateChanged, signInAnonymously, signOut } from 'firebase/auth';
 import {
   createContext,
   useCallback,
@@ -40,6 +40,7 @@ import { usePhoneBattery } from '../hooks/usePhoneBattery';
 import { checkSafeMode } from '../services/crashGuard';
 import { deleteMyMessages } from '../services/chat';
 import { deleteMyFriends } from '../services/friends';
+import { setLogin } from './account';
 import * as recordings from '../services/recordings';
 import { deleteMyMaps } from '../services/sharedMaps';
 import * as teams from '../services/teams';
@@ -91,6 +92,8 @@ type Session = {
   createTeam: (name: string, callsign?: string) => Promise<void>;
   joinTeam: (code: string, callsign?: string) => Promise<void>;
   leaveTeam: () => Promise<void>;
+  /** After signing back into an older account: its squad (from the user card), or none. */
+  adoptTeam: (id: string | null) => Promise<void>;
   kickMember: (memberId: string) => Promise<void>;
   setMemberCanCommand: (memberId: string, value: boolean) => Promise<void>;
   setTeamColor: (color: string) => Promise<void>;
@@ -939,7 +942,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (isFirebaseConfigured) {
       const user = firebaseAuth().currentUser;
       // A fresh anonymous account is created right after (onAuthStateChanged).
-      if (user) await withTimeout(deleteUser(user));
+      if (user) {
+        // A signed-in (Apple / VK) account may need a fresh login to be deleted; its data
+        // is gone already, so signing out is enough then.
+        await withTimeout(deleteUser(user)).catch(async (e) => {
+          if ((e as { code?: string }).code !== 'auth/requires-recent-login') throw e;
+          await signOut(firebaseAuth());
+        });
+      }
+      setLogin(null);
     }
     // Profile and game data on the phone; downloaded maps and display settings stay.
     const keep = new Set<string>([
@@ -1062,6 +1073,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       createTeam,
       joinTeam,
       leaveTeam,
+      adoptTeam: persistTeamId,
       kickMember,
       setMemberCanCommand,
       setTeamColor,
@@ -1119,6 +1131,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       createTeam,
       joinTeam,
       leaveTeam,
+      persistTeamId,
       kickMember,
       setMemberCanCommand,
       setTeamColor,

@@ -7,6 +7,8 @@ export const KEYS = {
   pastTeams: 'tacmap.pastTeams',
   /** My friend code once the card exists (src/state/friends.tsx). */
   friendCode: 'tacmap.friendCode',
+  /** How this account is signed in: { provider: 'apple' | 'vk', name } (src/state/account.ts). */
+  account: 'tacmap.account',
   shareLocation: 'tacmap.shareLocation',
   baseLayer: 'tacmap.baseLayer',
   role: 'tacmap.role',

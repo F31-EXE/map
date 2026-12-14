@@ -1,0 +1,51 @@
+# Deploys Cloud Functions (functions/: vkAuth for «Войти через ВКонтакте») to Firebase
+# project airsoftcalendar and enables «Sign in with Apple» in Firebase Authentication.
+# Needs: the Blaze plan on the project; repository secret FIREBASE_SERVICE_ACCOUNT (its
+# service account needs the IAM roles «Editor» and «Service Account User» to deploy
+# functions); repository variable VK_CLIENT_ID (the VK ID app's id).
+name: Cloud Functions
+
+on:
+  push:
+    branches: [claude/friendly-pasteur-su6kfi, main]
+    paths: [functions/**, scripts/enable-apple.mjs, .github/workflows/functions.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: functions
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      VK_CLIENT_ID: ${{ vars.VK_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Service account key
+        run: |
+          if [ -z "$SERVICE_ACCOUNT" ]; then echo "::error::FIREBASE_SERVICE_ACCOUNT secret is not set"; exit 1; fi
+          printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+      - name: Enable Sign in with Apple
+        run: node scripts/enable-apple.mjs airsoftcalendar com.f31exe.tacmap
+      - name: Deploy functions
+        run: |
+          if [ -z "$VK_CLIENT_ID" ]; then
+            echo "::warning::Repository variable VK_CLIENT_ID is not set: VK sign-in function not deployed."
+            exit 0
+          fi
+          RUN_AS=$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS,'utf8')).client_email)")
+          printf 'VK_CLIENT_ID=%s\nRUN_AS=%s\n' "$VK_CLIENT_ID" "$RUN_AS" > functions/.env
+          (cd functions && npm ci)
+          npx -y firebase-tools@15.34.0 deploy --only functions --project airsoftcalendar --non-interactive --force
+      - name: Remove key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json" functions/.env

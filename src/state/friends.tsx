@@ -3,6 +3,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { liveInvites, sortFriends, type Friend, type FriendRequest, type SquadInvite } from '../lib/friends';
 import { KEYS, loadJson, saveJson } from '../lib/storage';
 import * as svc from '../services/friends';
+import * as account from '../services/account';
+import { leaveTeam } from '../services/teams';
+import { firebaseAuth } from '../lib/firebase';
+import { setLogin, useLogin } from './account';
 import { useSession } from './session';
 
 type Friends = {
@@ -22,13 +26,16 @@ type Friends = {
   invite: (uids: string[]) => Promise<void>;
   joinInvite: (i: SquadInvite) => Promise<void>;
   dropInvite: (teamId: string) => Promise<void>;
+  /** Apple / VK sign-in: links this account, or brings back an older one with its squad. */
+  signIn: (provider: 'apple' | 'vk') => Promise<{ switched: boolean }>;
 };
 
 const Ctx = createContext<Friends | null>(null);
 
 export function FriendsProvider({ children }: { children: ReactNode }) {
   const session = useSession();
-  const { uid, callsign, tag, team, joinTeam } = session;
+  const { uid, callsign, tag, team, joinTeam, teamId, isOwner, adoptTeam } = session;
+  const login = useLogin();
   const [code, setCode] = useState<string | null>(null);
   const [friends, setFriends] = useState<Friend[]>([]);
   const [requests, setRequests] = useState<FriendRequest[]>([]);
@@ -81,6 +88,37 @@ export function FriendsProvider({ children }: { children: ReactNode }) {
     return c;
   }, [requireUid, me, code]);
 
+  // A signed-in account keeps its squad on the card, for signing in after a reinstall.
+  useEffect(() => {
+    if (!uid || !login || !code) return;
+    svc.setCardTeam(uid, teamId).catch(() => {});
+  }, [uid, login, code, teamId]);
+
+  const signIn = useCallback(
+    async (provider: 'apple' | 'vk') => {
+      const before = requireUid();
+      const leaveFirst = teamId && !isOwner ? teamId : null;
+      // This anonymous account is about to be abandoned: don't leave it behind in the
+      // squad as a duplicate of the same fighter.
+      const beforeSwitch = async () => {
+        if (leaveFirst) await leaveTeam(leaveFirst, before).catch(() => {});
+      };
+      const r = provider === 'apple' ? await account.signInWithApple(beforeSwitch) : await account.signInWithVk(beforeSwitch);
+      setLogin({ provider, name: r.name, at: Date.now() });
+      const now = firebaseAuth().currentUser?.uid ?? r.uid;
+      const c = await svc.ensureProfile(now, me, r.switched ? null : code);
+      setCode(c);
+      await saveJson(KEYS.friendCode, c);
+      if (r.switched) {
+        await adoptTeam(await svc.getCardTeam(now));
+      } else {
+        await svc.setCardTeam(now, teamId).catch(() => {});
+      }
+      return { switched: r.switched };
+    },
+    [requireUid, teamId, isOwner, me, code, adoptTeam]
+  );
+
   const refresh = useCallback(() => {
     if (!uid) return;
     for (const f of friends) if (!f.ok) svc.checkAccepted(uid, f.uid).catch(() => {});
@@ -114,8 +152,9 @@ export function FriendsProvider({ children }: { children: ReactNode }) {
         await svc.dropInvite(requireUid(), i.teamId).catch(() => {});
       },
       dropInvite: (teamId) => svc.dropInvite(requireUid(), teamId),
+      signIn,
     }),
-    [code, ensureCode, friends, requests, rawInvites, team, me, requireUid, refresh, joinTeam]
+    [code, ensureCode, friends, requests, rawInvites, team, me, requireUid, refresh, joinTeam, signIn]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
