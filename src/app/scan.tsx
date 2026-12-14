@@ -4,20 +4,24 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
 
-import { parseInvite } from '../lib/invite';
+import { parseInvite, type Invite } from '../lib/invite';
 import { MARKER_KINDS, isOrder } from '../lib/markerKinds';
 import { isMarksCode, MarksCollector, type SharedMark } from '../lib/markShare';
 import { distanceMeters } from '../lib/geo';
 import type { MarkerKind } from '../lib/types';
 import { useSession } from '../state/session';
 import { useGame } from '../state/game';
+import { useFriends } from '../state/friends';
 import { Button, Icon } from '../ui/components';
 import { C, F, R } from '../ui/theme';
 
 /** Scans a squad or side invite QR and acts on it right away, or collects shared markers. */
 export default function ScanScreen() {
   const [permission, requestPermission] = useCameraPermissions();
-  const { acceptInvite } = useGame();
+  const { acceptInvite: acceptGameInvite } = useGame();
+  const friends = useFriends();
+  const acceptInvite = async (i: Invite): Promise<string> =>
+    i.kind === 'friend' ? `${await friends.add(i.code)} — заявка в друзья отправлена` : acceptGameInvite(i);
   const session = useSession();
   const [busy, setBusy] = useState(false);
   const handled = useRef(false);

@@ -196,6 +196,65 @@ describe('trackers', () => {
   });
 });
 
+describe('friends', () => {
+  const card = (db: Firestore, uid: string, code: string) => {
+    const b = writeBatch(db);
+    b.set(doc(db, 'users', uid), { callsign: uid, tag: null, code, at: serverTimestamp() });
+    b.set(doc(db, 'friendCodes', code), { uid });
+    return b.commit();
+  };
+  const request = (db: Firestore, from: string, to: string) => {
+    const b = writeBatch(db);
+    b.set(doc(db, 'users', from, 'friends', to), { callsign: to, tag: null, ok: false, at: serverTimestamp() });
+    b.set(doc(db, 'users', to, 'requests', from), { callsign: from, tag: null, at: serverTimestamp() });
+    return b.commit();
+  };
+  const invite = (db: Firestore, from: string, to: string, code = CODE) =>
+    setDoc(doc(db, 'users', to, 'invites', TEAM), { teamId: TEAM, code, name: 'Север', from, fromName: from, at: serverTimestamp() });
+
+  test('cards and codes: own only, code cannot be stolen or changed', async () => {
+    await assertSucceeds(card(as('alice'), 'alice', 'AAAABBBB'));
+    await assertFails(card(as('mallory'), 'alice', 'MMMMNNNN'));
+    await assertFails(setDoc(doc(as('mallory'), 'friendCodes', 'AAAABBBB'), { uid: 'mallory' }));
+    await assertSucceeds(getDoc(doc(as('bob'), 'friendCodes', 'AAAABBBB')));
+    await assertFails(getDocs(collection(as('bob'), 'friendCodes')));
+    await assertFails(updateDoc(doc(as('alice'), 'users', 'alice'), { code: 'CCCCDDDD' }));
+    await assertSucceeds(updateDoc(doc(as('alice'), 'users', 'alice'), { callsign: 'Гром' }));
+  });
+
+  test('requests only as myself and only to someone I added; squad invites only after they accept', async () => {
+    await createTeam(as('alice'), 'alice');
+    await assertFails(setDoc(doc(as('alice'), 'users', 'bob', 'requests', 'alice'), { callsign: 'a', at: 1 }));
+    await assertFails(request(as('mallory'), 'alice', 'bob'));
+    await assertSucceeds(request(as('alice'), 'alice', 'bob'));
+    await assertSucceeds(getDocs(collection(as('bob'), 'users', 'bob', 'requests')));
+    await assertFails(getDocs(collection(as('mallory'), 'users', 'bob', 'requests')));
+    // Not accepted yet: no invite.
+    await assertFails(invite(as('alice'), 'alice', 'bob'));
+    // Bob accepts.
+    const bob = as('bob');
+    const b = writeBatch(bob);
+    b.set(doc(bob, 'users', 'bob', 'friends', 'alice'), { callsign: 'alice', tag: null, ok: true, at: serverTimestamp() });
+    b.delete(doc(bob, 'users', 'bob', 'requests', 'alice'));
+    await assertSucceeds(b.commit());
+    // Alice sees Bob accepted (her entry in his list), Mallory doesn't.
+    await assertSucceeds(getDoc(doc(as('alice'), 'users', 'bob', 'friends', 'alice')));
+    await assertFails(getDocs(collection(as('alice'), 'users', 'bob', 'friends')));
+    // Wrong code or not a member of the squad: refused.
+    await assertFails(invite(as('alice'), 'alice', 'bob', 'ZZZZZZ'));
+    await assertSucceeds(invite(as('alice'), 'alice', 'bob'));
+    await assertSucceeds(getDocs(collection(as('bob'), 'users', 'bob', 'invites')));
+    await assertFails(getDocs(collection(as('alice'), 'users', 'bob', 'invites')));
+    await assertSucceeds(deleteDoc(doc(as('bob'), 'users', 'bob', 'invites', TEAM)));
+    // Mallory is no friend of Bob's.
+    await join(as('mallory'), 'mallory');
+    await assertFails(invite(as('mallory'), 'mallory', 'bob'));
+    // Unfriending is mutual: Bob may delete Alice's entry about him.
+    await assertSucceeds(deleteDoc(doc(as('bob'), 'users', 'alice', 'friends', 'bob')));
+    await assertFails(deleteDoc(doc(as('mallory'), 'users', 'bob', 'friends', 'alice')));
+  });
+});
+
 describe('command rights and orders', () => {
   beforeEach(async () => {
     await createTeam(as('alice'), 'alice');

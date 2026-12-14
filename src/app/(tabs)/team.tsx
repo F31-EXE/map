@@ -15,6 +15,7 @@ import * as recordings from '../../services/recordings';
 import { useSession } from '../../state/session';
 import { useSide } from '../../state/side';
 import { useTrackers } from '../../state/trackers';
+import { useFriends } from '../../state/friends';
 import { forgetPastTeam, usePastTeams } from '../../state/pastTeams';
 import { pastTeamsText } from '../../lib/pastTeams';
 import { confirmDestructive } from '../../ui/confirm';
@@ -73,6 +74,7 @@ export default function TeamScreen() {
 
   return (
     <KeyboardScroll contentContainerStyle={styles.content} headerOffset={headerHeight}>
+      <FriendInvites />
       {!s.callsign && inTeam && (
         <Pressable onPress={() => router.navigate('/settings')}>
           <Card style={[styles.hint]}>
@@ -181,6 +183,7 @@ export default function TeamScreen() {
           )}
         </Card>
         <PastTeams busy={busy === 'past'} onJoin={(c) => run('past', () => s.joinTeam(c, typedCallsign))} />
+        <FriendsCard />
 
         {/* A game tech doesn't need a squad to run a big game. */}
         <GameLinkCard />
@@ -208,6 +211,8 @@ export default function TeamScreen() {
           )}
 
           <TrackersCard />
+
+          <FriendsCard />
 
           <GameLinkCard />
 
@@ -789,6 +794,73 @@ function TrackersCard() {
         <View style={{ flex: 1 }}>
           <Text style={styles.cardTitle}>Трекеры{n ? ` · ${n}` : ''}</Text>
           <Text style={styles.sub}>Рации без телефона: боец без смартфона, союзники рядом</Text>
+        </View>
+        <Icon name="chevron-right" size={20} color={C.faint} />
+      </Card>
+    </Pressable>
+  );
+}
+
+/** Squad invites from friends (top of the tab) — join with one tap. */
+function FriendInvites() {
+  const fr = useFriends();
+  const s = useSession();
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!fr.invites.length) return null;
+  return (
+    <Card style={{ gap: 10, borderColor: C.accent }}>
+      <Eyebrow>Приглашения в отряд</Eyebrow>
+      {fr.invites.map((i) => (
+        <View key={i.teamId} style={{ gap: 8 }}>
+          <Text style={styles.cardTitle}>
+            {i.fromName} зовёт в «{i.name}»
+          </Text>
+          {s.teamId ? <Text style={styles.sub}>Вы перейдёте из своего отряда в этот.</Text> : null}
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button
+              title="Вступить"
+              icon="check"
+              busy={busy === i.teamId}
+              style={{ flex: 1 }}
+              onPress={async () => {
+                setBusy(i.teamId);
+                try {
+                  await fr.joinInvite(i);
+                } catch (e) {
+                  Alert.alert('Не получилось', (e as Error).message);
+                } finally {
+                  setBusy(null);
+                }
+              }}
+            />
+            <Button title="Отклонить" kind="ghost" onPress={() => fr.dropInvite(i.teamId).catch(() => {})} />
+          </View>
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+/** Entry to «Друзья», with pending requests counted. */
+function FriendsCard() {
+  const s = useSession();
+  const fr = useFriends();
+  if (!s.firebaseEnabled) return null;
+  const n = fr.friends.length;
+  const req = fr.requests.length;
+  return (
+    <Pressable onPress={() => router.push('/friends')}>
+      <Card style={styles.sideEntry}>
+        <View style={styles.switchIcon}>
+          <Icon name="account-multiple-plus" size={22} color={req ? C.warn : n ? C.accent : C.dim} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.cardTitle}>
+            Друзья{n ? ` · ${n}` : ''}
+          </Text>
+          <Text style={[styles.sub, req ? { color: C.warn } : null]}>
+            {req ? `Заявки в друзья: ${req}` : s.teamId ? 'Позвать друзей в отряд одним нажатием' : 'Добавьте друзей — они смогут звать вас в отряд'}
+          </Text>
         </View>
         <Icon name="chevron-right" size={20} color={C.faint} />
       </Card>

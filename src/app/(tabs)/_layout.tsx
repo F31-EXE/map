@@ -3,6 +3,7 @@ import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useChat } from '../../state/chat';
+import { useFriends } from '../../state/friends';
 import { useSession } from '../../state/session';
 import { TabBar, type TabMeta } from '../../ui/TabBar';
 import { C, F } from '../../ui/theme';
@@ -16,6 +17,7 @@ export default function TabsLayout() {
   const landscape = width > height;
   const chat = useChat();
   const session = useSession();
+  const friends = useFriends();
   // A briefing this fighter hasn't confirmed yet.
   const brief = session.team?.briefing;
   const me = session.members.find((m) => m.id === session.uid);
@@ -23,7 +25,7 @@ export default function TabsLayout() {
   const meta: Record<string, TabMeta> = {
     index: { icon: 'map-outline', label: 'Карта' },
     chat: { icon: 'forum-outline', label: 'Чат', badge: session.teamId ? chat.unread : 0 },
-    team: { icon: 'account-group-outline', label: 'Отряд', badge: briefingUnread ? 1 : 0 },
+    team: { icon: 'account-group-outline', label: 'Отряд', badge: (briefingUnread ? 1 : 0) + friends.requests.length + friends.invites.length },
     settings: { icon: 'cog-outline', label: 'Настр.' },
   };
 

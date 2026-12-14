@@ -218,6 +218,77 @@ service cloud.firestore {
           && p.id is string && p.uid is string);
     }
 
+    // Friends (src/services/friends.ts). A public card per person, found by friend code;
+    // friendship is two-sided and squad invites only reach friends who accepted.
+    function validCard(d) {
+      return d.keys().hasOnly(['callsign', 'tag', 'code', 'at'])
+        && d.callsign is string && d.callsign.size() <= 24
+        && (d.get('tag', null) == null || (d.tag is string && d.tag.size() <= 5))
+        && d.code is string && d.code.size() == 8;
+    }
+    function validFriendEntry(d) {
+      return d.keys().hasOnly(['callsign', 'tag', 'ok', 'at'])
+        && d.callsign is string && d.callsign.size() <= 24
+        && (d.get('tag', null) == null || (d.tag is string && d.tag.size() <= 5))
+        && (d.get('ok', false) is bool);
+    }
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    match /friendCodes/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(userPath(request.auth.uid)).data.code == code;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow update: if false;
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn();
+      allow create, update: if signedIn() && uid == request.auth.uid
+        && validCard(request.resource.data)
+        && (resource == null || request.resource.data.code == resource.data.code);
+      allow delete: if signedIn() && uid == request.auth.uid;
+
+      match /friends/{fid} {
+        // Mine to list and write; the friend may look up (and delete) their own entry,
+        // which is how they know I accepted and how unfriending is mutual.
+        allow list: if signedIn() && uid == request.auth.uid;
+        allow get: if signedIn() && (uid == request.auth.uid || fid == request.auth.uid);
+        allow create, update: if signedIn() && uid == request.auth.uid && fid != uid
+          && validFriendEntry(request.resource.data);
+        allow delete: if signedIn() && (uid == request.auth.uid || fid == request.auth.uid);
+      }
+
+      match /requests/{from} {
+        allow read: if signedIn() && uid == request.auth.uid;
+        // Only as myself, and only to someone I have added.
+        allow create, update: if signedIn() && from == request.auth.uid && from != uid
+          && existsAfter(/databases/$(database)/documents/users/$(from)/friends/$(uid))
+          && request.resource.data.keys().hasOnly(['callsign', 'tag', 'at'])
+          && request.resource.data.callsign is string && request.resource.data.callsign.size() <= 24;
+        allow delete: if signedIn() && (uid == request.auth.uid || from == request.auth.uid);
+      }
+
+      match /invites/{teamId} {
+        allow read: if signedIn() && uid == request.auth.uid;
+        // From a friend who is in that squad, carrying the squad's real code.
+        allow create, update: if signedIn()
+          && request.resource.data.from == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(uid)/friends/$(request.auth.uid))
+          && isMember(teamId)
+          && request.resource.data.teamId == teamId
+          && request.resource.data.code == get(teamPath(teamId)).data.code
+          && request.resource.data.keys().hasOnly(['teamId', 'code', 'name', 'from', 'fromName', 'at'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 60
+          && request.resource.data.fromName is string && request.resource.data.fromName.size() <= 24;
+        allow delete: if signedIn() && (uid == request.auth.uid || resource.data.from == request.auth.uid);
+      }
+    }
+
     match /teamCodes/{code} {
       // Only direct lookups by a known code; listing codes is not allowed.
       allow get: if signedIn();

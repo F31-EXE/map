@@ -5,6 +5,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { parseInvite, type Invite } from '../lib/invite';
 import { useSession } from '../state/session';
 import { useGame } from '../state/game';
+import { useFriends } from '../state/friends';
 import { Button, Card, Eyebrow, Icon } from '../ui/components';
 import { C, F } from '../ui/theme';
 
@@ -15,7 +16,10 @@ import { C, F } from '../ui/theme';
 export default function JoinScreen() {
   const params = useLocalSearchParams<Record<string, string>>();
   const session = useSession();
-  const { acceptInvite } = useGame();
+  const { acceptInvite: acceptGameInvite } = useGame();
+  const friends = useFriends();
+  const acceptInvite = async (i: Invite): Promise<string> =>
+    i.kind === 'friend' ? `${await friends.add(i.code)} — заявка в друзья отправлена` : acceptGameInvite(i);
   const [busy, setBusy] = useState(false);
 
   // Every invite kind the scanner knows (game tech, side to game, claim…), not only squads:
@@ -31,7 +35,7 @@ export default function JoinScreen() {
     setBusy(true);
     try {
       const message = await acceptInvite(invite);
-      router.replace(invite.kind === 'hq' || invite.kind === 'claim' ? '/side' : invite.kind === 'game' ? '/game' : '/team');
+      router.replace(invite.kind === 'hq' || invite.kind === 'claim' ? '/side' : invite.kind === 'game' ? '/game' : invite.kind === 'friend' ? '/friends' : '/team');
       Alert.alert('Готово', message);
     } catch (e) {
       Alert.alert('Не получилось', (e as Error).message);
@@ -61,6 +65,7 @@ export default function JoinScreen() {
     dir: ['Отряд в направление', 'Ваш отряд войдёт в сторону и в направление: командир направления будет видеть его и отдавать приказы.', 'Присоединить отряд'],
     game: ['Игротех большой игры', 'Вы станете игротехом: стороны, режимы, матч и все бойцы на карте.', 'Стать игротехом'],
     gameside: ['Сторона в большую игру', 'Ваша сторона войдёт в игру, её бойцы начнут получать очки.', 'Подключить сторону'],
+    friend: ['Добавить в друзья', 'Боец получит заявку. Когда он её примет, вы сможете звать друг друга в отряд одним нажатием.', 'Добавить в друзья'],
     claim: ['Командир стороны', 'Сторона, созданная игротехом, станет вашей: штаб, заместители, приказы отрядам.', 'Принять сторону'],
   };
   const [title, text, action] = COPY[invite.kind];

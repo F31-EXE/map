@@ -5,6 +5,8 @@ export const KEYS = {
   teamId: 'tacmap.teamId',
   /** Squads this phone has been in (src/lib/pastTeams.ts). */
   pastTeams: 'tacmap.pastTeams',
+  /** My friend code once the card exists (src/state/friends.tsx). */
+  friendCode: 'tacmap.friendCode',
   shareLocation: 'tacmap.shareLocation',
   baseLayer: 'tacmap.baseLayer',
   role: 'tacmap.role',

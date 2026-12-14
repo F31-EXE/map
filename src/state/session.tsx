@@ -39,6 +39,7 @@ import { startBackgroundLocation, stopBackgroundLocation } from '../services/bac
 import { usePhoneBattery } from '../hooks/usePhoneBattery';
 import { checkSafeMode } from '../services/crashGuard';
 import { deleteMyMessages } from '../services/chat';
+import { deleteMyFriends } from '../services/friends';
 import * as recordings from '../services/recordings';
 import { deleteMyMaps } from '../services/sharedMaps';
 import * as teams from '../services/teams';
@@ -934,6 +935,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       );
       await withTimeout(teams.leaveTeam(teamId, uid));
     }
+    if (isFirebaseConfigured && uid) await withTimeout(deleteMyFriends(uid));
     if (isFirebaseConfigured) {
       const user = firebaseAuth().currentUser;
       // A fresh anonymous account is created right after (onAuthStateChanged).

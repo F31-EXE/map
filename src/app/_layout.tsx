@@ -17,6 +17,7 @@ import { KEYS, saveJson } from '../lib/storage';
 import { OverlaysProvider } from '../state/overlays';
 import { RegionsProvider } from '../state/regions';
 import { SessionProvider } from '../state/session';
+import { FriendsProvider } from '../state/friends';
 import { ChatProvider } from '../state/chat';
 import { GameProvider } from '../state/game';
 import { SideProvider } from '../state/side';
@@ -54,6 +55,7 @@ export default function RootLayout() {
 
   return (
     <SessionProvider>
+      <FriendsProvider>
       <SideProvider>
         <GameProvider>
           <ChatProvider>
@@ -80,6 +82,7 @@ export default function RootLayout() {
                 <Stack.Screen name="side-chat" options={{ title: 'Чат стороны' }} />
                 <Stack.Screen name="links" options={{ title: 'Связь отряда' }} />
                 <Stack.Screen name="trackers" options={{ title: 'Трекеры' }} />
+                <Stack.Screen name="friends" options={{ title: 'Друзья' }} />
                 <Stack.Screen name="game" options={{ title: 'Большая игра' }} />
                 <Stack.Screen name="scan" options={{ title: 'Сканировать QR', presentation: 'modal' }} />
                 <Stack.Screen name="join" options={{ title: 'Приглашение' }} />
@@ -94,6 +97,7 @@ export default function RootLayout() {
           </ChatProvider>
         </GameProvider>
       </SideProvider>
+      </FriendsProvider>
     </SessionProvider>
   );
 }

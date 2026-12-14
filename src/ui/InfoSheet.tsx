@@ -29,7 +29,7 @@ export function InfoSheet({
       <View style={styles.header}>
         {leading}
         <View style={{ flex: 1 }}>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={[styles.title, title.length > 28 && styles.titleLong]} selectable>
             {title}
           </Text>
           {subtitle ? (
@@ -57,6 +57,8 @@ export function InfoSheet({
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   title: { color: C.text, fontSize: 22, fontFamily: F.bold },
+  // Orders can be whole sentences: wrap them in full, never cut them off.
+  titleLong: { fontSize: 18, lineHeight: 24 },
   subtitle: { color: C.dim, fontSize: 14, fontFamily: F.regular, marginTop: 2 },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   stat: {

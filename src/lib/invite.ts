@@ -11,12 +11,13 @@
  *   grimmap://join?claim=ABCDEF123456&sid=<sideId>
  *   grimmap://join?hq=HQCODE&sid=<sideId>              (into the side's HQ; the commander gives roles)
  *   grimmap://join?dir=DIRCOD&sid=<sideId>&d=<dirId>    (a squad, by its leader, into a direction)
+ *   grimmap://join?friend=ABCDEFGH                      (add as a friend, src/lib/friends.ts)
  *
  * Scanned with the in-app scanner, or with the phone's camera, which opens the app on
  * the /join route. A bare 6-character code is read as a squad code.
  */
 export type Invite =
-  | { kind: 'team' | 'side' | 'game' | 'gameside'; code: string }
+  | { kind: 'team' | 'side' | 'game' | 'gameside' | 'friend'; code: string }
   | { kind: 'claim' | 'hq'; code: string; sideId: string }
   | { kind: 'dir'; code: string; sideId: string; dirId: string };
 
@@ -48,7 +49,7 @@ export function parseInvite(text: string): Invite | null {
     const dir = normalizeCode(params.get('dir') ?? '');
     const d = (params.get('d') ?? '').replace(/[^A-Za-z0-9]/g, '');
     if (dir.length >= 4 && sid && d) return { kind: 'dir', code: dir, sideId: sid, dirId: d };
-    for (const key of ['team', 'side', 'game', 'gameside'] as const) {
+    for (const key of ['team', 'side', 'game', 'gameside', 'friend'] as const) {
       const code = normalizeCode(params.get(key) ?? '');
       if (code.length >= 4) return { kind: key, code };
     }
